@@ -8,7 +8,11 @@ import { createHash } from "node:crypto"
 import type { Logger } from "../../logger.js"
 import { describeError } from "../../utils/describe-error.js"
 
-const MODEL_NAME = "Xenova/bge-small-en-v1.5"
+const MODEL_NAME = "Xenova/multilingual-e5-small"
+
+/** E5 models are trained with these prefixes: "query: " for search input,
+ *  "passage: " for indexed text. */
+export type EmbeddingRole = "query" | "passage"
 
 /** MODEL_NAME's vector width; search-index.ts's vec0 tables declare it as `float[384]`. */
 export const EMBEDDING_DIMENSIONS = 384
@@ -89,9 +93,12 @@ export const createEmbedder = (logger: Logger) => {
    *  Inference runs on the calling thread (onnxruntime-node, one intra-op thread), and
    *  the returned promise settles on a later event-loop turn, so a call holds the
    *  thread for one inference and pending I/O callbacks run between two calls. */
-  const embedText = async (text: string): Promise<Float32Array> => {
+  const embedText = async (
+    text: string,
+    role: EmbeddingRole = "passage",
+  ): Promise<Float32Array> => {
     const pipe = await getPipeline()
-    const output = await pipe(text, { pooling: "mean", normalize: true })
+    const output = await pipe(`${role}: ${text}`, { pooling: "mean", normalize: true })
     return toFloat32Array(output.data)
   }
 
@@ -99,7 +106,10 @@ export const createEmbedder = (logger: Logger) => {
   const embedBatch = async (texts: readonly string[]): Promise<Float32Array[]> => {
     if (texts.length === 0) return []
     const pipe = await getPipeline()
-    const output = await pipe([...texts], { pooling: "mean", normalize: true })
+    const output = await pipe(
+      texts.map((text) => `passage: ${text}`),
+      { pooling: "mean", normalize: true },
+    )
     const data = toFloat32Array(output.data)
 
     // The pipeline returns all embeddings concatenated in a single flat array

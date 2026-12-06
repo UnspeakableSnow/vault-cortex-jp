@@ -135,7 +135,7 @@ the Lightsail budget estimates for next quarter.
 
       expect(results.map((result) => result.path)).toEqual(["a.md"])
       expect(search_mode).toBe("fts")
-      expect(mockEmbedder.embedText).toHaveBeenCalledExactlyOnceWith("career goals")
+      expect(mockEmbedder.embedText).toHaveBeenCalledExactlyOnceWith("career goals", "query")
     })
 
     it("returns FTS results when embedder fails", async () => {

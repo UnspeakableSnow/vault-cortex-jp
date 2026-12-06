@@ -103,18 +103,26 @@ export const memoryEntryModelText = (
 
 /** Approximate token count via whitespace splitting — good enough for
  *  deciding chunk boundaries without loading a real tokenizer. */
-const approximateTokenCount = (text: string): number => text.split(/\s+/).filter(Boolean).length
+const approximateTokenCount = (text: string): number => splitIntoUnits(text).length
+
+/** Japanese and Chinese text has no spaces between words, so each such
+ *  character counts as one unit; other text counts by whitespace-separated
+ *  word. Each unit keeps its trailing whitespace. */
+const CJK = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\u3000-\\u303F\\uFF00-\\uFFEF"
+const UNIT_PATTERN = new RegExp(`[${CJK}]\\s*|[^\\s${CJK}]+\\s*`, "gu")
+const splitIntoUnits = (text: string): string[] => text.match(UNIT_PATTERN) ?? []
 
 /** Split a single oversized paragraph at word boundaries when it exceeds
  *  maxChunkTokens and can't be split at paragraph boundaries. */
 const splitOversizedParagraph = (paragraph: string, maxChunkTokens: number): string[] => {
-  const words = paragraph.split(/\s+/).filter(Boolean)
+  const units = splitIntoUnits(paragraph)
 
-  if (words.length <= maxChunkTokens) return [paragraph]
+  if (units.length <= maxChunkTokens) return [paragraph]
 
   const fragments: string[] = []
-  for (let start = 0; start < words.length; start += maxChunkTokens) {
-    fragments.push(words.slice(start, start + maxChunkTokens).join(" "))
+  for (let start = 0; start < units.length; start += maxChunkTokens) {
+    const fragment = units.slice(start, start + maxChunkTokens).join("")
+    fragments.push(fragment.replace(/\s+/g, " ").trim())
   }
   return fragments
 }

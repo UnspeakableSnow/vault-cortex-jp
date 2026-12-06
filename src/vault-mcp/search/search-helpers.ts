@@ -8,6 +8,7 @@ import { isRecord } from "../../utils/is-record.js"
 import { stripTrailingSlashes } from "../../utils/strip-trailing-slashes.js"
 import { findAliasesKey } from "../obsidian-markdown/aliases.js"
 import type { NoteRow, NoteMetadata, SearchResult, TaskRow, TaskEntry } from "./search-index.js"
+import { ftsSnippetToDisplayText } from "./cjk-words.js"
 
 // ── Type guards ────────────────────────────────────────────────
 
@@ -480,7 +481,7 @@ export const fileContentRowToSearchResult = (
 ): SearchResult => ({
   path: row.path,
   title: row.title,
-  snippet: row.snippet,
+  snippet: ftsSnippetToDisplayText(row.snippet),
   score,
   tags: [],
   folder: row.folder,

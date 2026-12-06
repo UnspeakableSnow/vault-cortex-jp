@@ -201,6 +201,51 @@ describe("sanitizeFtsQuery", () => {
       input: `"alpha${String.fromCharCode(0x00)}beta"`,
       expected: '"alpha beta"',
     },
+    {
+      name: "CJK word: phrase whose last word matches as a prefix",
+      input: "湯豆腐",
+      expected: '"湯豆腐"*',
+    },
+    {
+      name: "CJK compound: its words stay one phrase",
+      input: "東京都庁",
+      expected: '"東京 都庁"*',
+    },
+    {
+      name: "CJK particle ends a phrase and is dropped",
+      input: "湯豆腐の店",
+      expected: '"湯豆腐"* "店"*',
+    },
+    {
+      name: "CJK punctuation ends a phrase",
+      input: "嵐山、湯豆腐",
+      expected: '"嵐山"* "湯豆腐"*',
+    },
+    {
+      name: "hiragana-only CJK token keeps its words",
+      input: "ありがとう",
+      expected: '"ありがとう"*',
+    },
+    {
+      name: "ASCII word joined to katakana stays in the phrase",
+      input: "SDカード",
+      expected: '"SD カード"*',
+    },
+    {
+      name: "reserved word split off a CJK token is dropped",
+      input: "ANDの件",
+      expected: '"件"*',
+    },
+    {
+      name: "quoted CJK phrase: words spaced apart, particles kept, no prefix",
+      input: '"湯豆腐の店"',
+      expected: '"湯豆腐 の 店"',
+    },
+    {
+      name: "CJK compound joined by punctuation: words spaced apart in the phrase",
+      input: "東京-大阪",
+      expected: '"東京 大阪"',
+    },
   ]
 
   it.each(scenarios)("$name", ({ input, expected }) => {
@@ -294,6 +339,11 @@ describe("sanitizeFtsQueryAnyTerm", () => {
       name: "stopword inside a quoted phrase is kept — phrases are deliberate",
       input: '"on call" rotations',
       expected: '"on call" OR rotations',
+    },
+    {
+      name: "CJK phrases are OR-joined like other parts",
+      input: "湯豆腐の店",
+      expected: '"湯豆腐"* OR "店"*',
     },
   ]
 

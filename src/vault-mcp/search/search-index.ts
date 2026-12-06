@@ -28,6 +28,7 @@ import type { StatusClassification, TaskPriority, TaskStatus } from "../obsidian
 import { contentHash, type Embedder } from "./embedder.js"
 import type { Reranker } from "./reranker.js"
 import { buildChunkMetadataPrefix, chunkContent, memoryEntryModelText } from "./chunker.js"
+import { toFtsIndexText } from "./cjk-words.js"
 import type { PdfExtractor, PdfIndexExtraction } from "../vault-operations/pdf-extractor.js"
 import { caseFoldPath } from "../../utils/case-fold-path.js"
 import { describeError, describeErrorForLog } from "../../utils/describe-error.js"
@@ -1819,8 +1820,8 @@ export const createSearchIndex = (
         fileContentStatements.insertFtsRow.run(
           upsertedRow.rowid,
           params.filePath,
-          title,
-          truncatedContent,
+          toFtsIndexText(title),
+          toFtsIndexText(truncatedContent),
         )
       }
 
@@ -2001,8 +2002,8 @@ export const createSearchIndex = (
         insertMemoryFtsStmt.run({
           entry_id: row.id,
           file: memoryFile,
-          section: row.section,
-          entry_text: row.entry_text,
+          section: toFtsIndexText(row.section),
+          entry_text: toFtsIndexText(row.entry_text),
         })
       }
 
@@ -2158,9 +2159,9 @@ export const createSearchIndex = (
       insertFtsStmt.run({
         rowid: upsertedNoteRow.rowid,
         path: note.path,
-        title: ftsTitleText,
-        content: note.content,
-        metadata: metadataText,
+        title: toFtsIndexText(ftsTitleText),
+        content: toFtsIndexText(note.content),
+        metadata: toFtsIndexText(metadataText),
         names: ftsFoldedNames,
       })
 

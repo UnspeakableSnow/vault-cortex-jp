@@ -572,6 +572,7 @@ Both models lazy-load on first use (~1–2s cold start each, kept in memory afte
 1. **Note FTS5** keyword search (synchronous, `fullTextSearch`):
    - The title column holds the note's title and each of its [aliases](https://obsidian.md/help/aliases), one per line, so an alias match ranks like a title match. The metadata column keeps only alias entries that are not text, such as numbers.
    - A note whose title or alias equals the whole query sorts first, ignoring letter case and one pair of surrounding double quotes.
+   - Japanese and Chinese text has no spaces between words, which unicode61 needs to find them. `cjk-words.ts` splits each run of kanji and kana into words with `Intl.Segmenter` and stores a zero width space between them in every FTS5 table; snippets drop the separators again. The query sanitizer splits a query's runs the same way. It keeps a compound's words as one phrase whose last word matches as a prefix, and drops hiragana-only words (particles) between phrases. Text outside those runs, such as English words and IDs, tokenizes as before.
 2. **File content FTS5** — linearized canvas, extracted PDF text, text files, HTML visible text, scripts, and the name-only rows of every other file (skipped when note-specific filters are active)
 3. **Note vector search** — embed the query → sqlite-vec KNN over `note_vectors` → deduplicate to best chunk per note
 4. **File content vector search** — same query embedding → KNN over `file_content_vectors` → deduplicate to best chunk per file (same skip condition as step 2)

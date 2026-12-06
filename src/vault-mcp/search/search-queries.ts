@@ -13,6 +13,7 @@ import {
   matchesDailyNoteName,
 } from "../obsidian-markdown/moment-format.js"
 import { sanitizeFtsQuery, sanitizeFtsQueryAnyTerm } from "./fts-query.js"
+import { ftsSnippetToDisplayText } from "./cjk-words.js"
 import { computeRrfScores } from "./rrf.js"
 import { sigmoid } from "./reranker.js"
 import type { Reranker } from "./reranker.js"
@@ -406,7 +407,7 @@ export const fullTextSearch = (
 
     return noteRowToSearchResult({
       row,
-      snippet: row.snippet,
+      snippet: ftsSnippetToDisplayText(row.snippet),
       // The result contract caps scores at four significant digits; SQL ranks
       // at full precision, so returned scores can tie without reordering hits
       score: Number(score.toPrecision(4)),
@@ -490,7 +491,7 @@ const memoryVectorSearch = async (
 
   if (!memory.embedder || !selectedKnnStmt) return []
   try {
-    const queryEmbedding = await memory.embedder.embedText(params.query)
+    const queryEmbedding = await memory.embedder.embedText(params.query, "query")
     const queryEmbeddingBuffer = Buffer.from(
       queryEmbedding.buffer,
       queryEmbedding.byteOffset,
