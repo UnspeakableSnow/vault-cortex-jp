@@ -159,7 +159,7 @@ export type VaultConfig = Readonly<{
   orphanExcludeFoldersOverride: readonly string[] | null
   serviceDocumentationUrl: string
   /** When true, the embedding pipeline is active — notes are chunked, embedded
-   *  via a local ONNX model (bge-small-en-v1.5), and stored in sqlite-vec for
+   *  via a local ONNX model (multilingual-e5-small), and stored in sqlite-vec for
    *  vector search. When false, no model is loaded, no vector tables are created,
    *  and search uses FTS5 only. */
   embeddingEnabled: boolean

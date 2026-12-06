@@ -61,7 +61,7 @@ describe("createEmbedder", () => {
       expect(infoSpy).toHaveBeenCalledWith(
         "embedding model loaded",
         // The load time varies run to run; its presence and type are the contract.
-        { model: "Xenova/bge-small-en-v1.5", elapsedMs: expect.any(Number) },
+        { model: "Xenova/multilingual-e5-small", elapsedMs: expect.any(Number) },
       )
     })
 
@@ -75,7 +75,7 @@ describe("createEmbedder", () => {
       expect(mockedPipeline).toHaveBeenCalledTimes(1)
       expect(mockedPipeline).toHaveBeenCalledWith(
         "feature-extraction",
-        "Xenova/bge-small-en-v1.5",
+        "Xenova/multilingual-e5-small",
         {
           dtype: "q8",
           session_options: { intraOpNumThreads: 1, interOpNumThreads: 1 },
@@ -135,7 +135,7 @@ describe("createEmbedder", () => {
 
       await expect(embedder.embedText("test")).rejects.toThrow(new Error("model download failed"))
       expect(warnSpy).toHaveBeenCalledWith("embedding model failed to load", {
-        model: "Xenova/bge-small-en-v1.5",
+        model: "Xenova/multilingual-e5-small",
         error: "[Error]: model download failed",
       })
 

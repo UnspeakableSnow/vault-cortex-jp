@@ -490,7 +490,7 @@ const memoryVectorSearch = async (
 
   if (!memory.embedder || !selectedKnnStmt) return []
   try {
-    const queryEmbedding = await memory.embedder.embedText(params.query)
+    const queryEmbedding = await memory.embedder.embedText(params.query, "query")
     const queryEmbeddingBuffer = Buffer.from(
       queryEmbedding.buffer,
       queryEmbedding.byteOffset,

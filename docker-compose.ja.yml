@@ -1,0 +1,33 @@
+# Local check of the Japanese-search changes. Builds this clone.
+# Set MCP_AUTH_TOKEN and VAULT_PATH in the shell before running:
+#   docker compose -f docker-compose.ja.yml up --build
+name: vault-cortex-ja
+
+services:
+  vault-cortex:
+    build:
+      context: .
+      target: local
+    environment:
+      PORT: "8000"
+      HOST: "0.0.0.0"
+      VAULT_PATH: /vault
+      INDEX_DB_PATH: /data/index.db
+      MCP_AUTH_TOKEN: "${MCP_AUTH_TOKEN:?Set MCP_AUTH_TOKEN}"
+      PUBLIC_URL: http://localhost:8000
+      EMBEDDING_ENABLED: "true"
+      # The bundled reranker is an English model.
+      RERANK_MODE: none
+      MEMORY_ENABLED: "false"
+      WINDOWS_MODE: "true"
+      LOG_LEVEL: info
+      TZ: Asia/Tokyo
+    volumes:
+      - "${VAULT_PATH:?Set VAULT_PATH}:/vault:rw"
+      # A separate volume: vectors made by another model must not be reused.
+      - ja_data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  ja_data:
