@@ -2039,6 +2039,95 @@ priority: critical
 Replace the rotted posts on the north side.
 `
 
+describe("Japanese text in keyword search", () => {
+  const upsertJapaneseNote = (filePath: string, rawContent: string): void => {
+    index.upsertNote(withBodyTags({ filePath, rawContent, fileStat: testStat(1000) }), logger)
+  }
+
+  it("finds a note by a word inside unspaced Japanese text", () => {
+    upsertJapaneseNote("Trips/autumn.md", "11月に紅葉を見に行った。嵐山は人が多すぎた。\n")
+    upsertJapaneseNote("Food/curry.md", "玉ねぎを飴色になるまで炒める。\n")
+
+    const results = index.fullTextSearch({ query: "嵐山" }, logger)
+
+    expect(results.map((result) => result.path)).toEqual(["Trips/autumn.md"])
+  })
+
+  it("does not match a word that spans two words of a compound", () => {
+    // 東京都庁 holds the characters of 京都 but splits into 東京 and 都庁
+    upsertJapaneseNote("Trips/tokyo.md", "東京都庁へ行った。\n")
+    upsertJapaneseNote("Trips/kyoto.md", "京都の紅葉を見た。\n")
+
+    const results = index.fullTextSearch({ query: "京都" }, logger)
+
+    expect(results.map((result) => result.path)).toEqual(["Trips/kyoto.md"])
+  })
+
+  it("finds a note by the content words of a Japanese sentence query", () => {
+    upsertJapaneseNote("Trips/kyoto.md", "京都で湯豆腐を食べた。\n")
+    upsertJapaneseNote("Trips/tokyo.md", "東京で湯豆腐を食べた。\n")
+
+    const results = index.fullTextSearch({ query: "京都の湯豆腐" }, logger)
+
+    expect(results.map((result) => result.path)).toEqual(["Trips/kyoto.md"])
+  })
+
+  it("finds an ID written against Japanese text", () => {
+    upsertJapaneseNote("Work/ticket.md", "チケットISSUE-1234の件を対応した。\n")
+    upsertJapaneseNote("Work/other.md", "チケットISSUE-5678の件を対応した。\n")
+
+    const results = index.fullTextSearch({ query: "ISSUE-1234" }, logger)
+
+    expect(results.map((result) => result.path)).toEqual(["Work/ticket.md"])
+  })
+
+  it("finds a note by a word of its Japanese title", () => {
+    upsertJapaneseNote("Trips/京都旅行メモ.md", "Book the train early.\n")
+
+    const results = index.fullTextSearch({ query: "旅行" }, logger)
+
+    expect(results.map((result) => result.path)).toEqual(["Trips/京都旅行メモ.md"])
+  })
+
+  it("finds a note by a word of a Japanese property value", () => {
+    upsertJapaneseNote("Trips/onsen.md", "---\nplace: 箱根温泉\n---\n\nBook early.\n")
+
+    const results = index.fullTextSearch({ query: "温泉" }, logger)
+
+    expect(results.map((result) => result.path)).toEqual(["Trips/onsen.md"])
+  })
+
+  it("returns the snippet as the note's original Japanese text", () => {
+    upsertJapaneseNote("Food/tofu.md", "湯豆腐の店は予約必須。\n")
+
+    const results = index.fullTextSearch({ query: "予約" }, logger)
+
+    expect(results.map((result) => result.snippet)).toEqual(["湯豆腐の店は予約必須。\n"])
+  })
+
+  it("finds a file by a word inside its Japanese text, with the original text as its snippet", async () => {
+    const fileIndex = createSearchIndex(":memory:", undefined, undefined, {
+      fileToolsEnabled: true,
+    })
+    fileIndex.upsertNonMdFile("memo.txt", 100)
+    fileIndex.upsertFileContent(
+      { filePath: "memo.txt", rawContent: "湯豆腐の店は予約必須。", fileStat: testStat(1000, 100) },
+      logger,
+    )
+    fileIndex.upsertNonMdFile("other.txt", 100)
+    fileIndex.upsertFileContent(
+      { filePath: "other.txt", rawContent: "玉ねぎを炒める。", fileStat: testStat(1000, 100) },
+      logger,
+    )
+
+    const { results } = await fileIndex.hybridSearch({ query: "湯豆腐" }, logger)
+
+    expect(results.map((result) => [result.path, result.snippet])).toEqual([
+      ["memo.txt", "湯豆腐の店は予約必須。"],
+    ])
+  })
+})
+
 describe("metadata search", () => {
   beforeEach(() => {
     index.upsertNote(

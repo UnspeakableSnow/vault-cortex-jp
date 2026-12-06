@@ -443,6 +443,25 @@ describe("memoryRecall", () => {
     })
   })
 
+  it("finds an entry by a word inside unspaced Japanese text", async () => {
+    const index = await createRecallIndex({
+      withEmbedder: false,
+      files: {
+        Routines: `# Routines
+
+## 食事 (newest first)
+
+- **2026-07-12**: 京都では湯豆腐の店を予約してから行く。
+- **2026-07-11**: 玉ねぎを飴色になるまで炒める。
+`,
+      },
+    })
+
+    const { entries } = await index.memoryRecall({ query: "湯豆腐" }, logger)
+
+    expect(entries.map((entry) => entry.date)).toEqual(["2026-07-12"])
+  })
+
   it("applies the file filter before limit", async () => {
     const index = await createRecallIndex({
       reranker: createTopicMockReranker(),

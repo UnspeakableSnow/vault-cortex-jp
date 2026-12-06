@@ -1,3 +1,5 @@
+import { containsCjk, isHiraganaWord, separateCjkWords } from "./cjk-words.js"
+
 // ── FTS5 query sanitization ─────────────────────────────────────
 
 /** FTS5 reads these only in uppercase as operators; "and" and "Not" are
@@ -63,16 +65,76 @@ const CONTROL_CHARACTER_REGEX = /\p{Cc}/gu
 /** Matches a double-quoted phrase, capturing the text between the quotes. */
 const QUOTED_PHRASE_REGEX = /"([^"]+)"/g
 
+/** Matches a word with no letter, digit or underscore, such as 、 or 「,
+ *  for which unicode61 indexes no token. */
+const PUNCTUATION_WORD_REGEX = /^[^\p{L}\p{N}_]+$/u
+
+/** Spaces apart the CJK words of a phrase's text, because FTS5 tokenizes a
+ *  quoted phrase with the same unicode61 rules as the index, which see no
+ *  word boundary inside a run of kanji and kana. */
+const toPhraseText = (text: string): string => {
+  if (!containsCjk(text)) return text
+  return separateCjkWords({ text, separator: " " }).trim().replace(/\s+/g, " ")
+}
+
+/** The query part for one group of adjacent words from a CJK token.
+ *  - A group of CJK words becomes a phrase, so its words must stay adjacent
+ *    as in the compound the user typed (東京都庁 → "東京 都庁").
+ *  - The phrase's last word matches as a prefix. A word can segment
+ *    differently in the query than inside a longer compound in the index
+ *    (東京都 → 東京|都, but 東京都庁 → 東京|都庁), and the prefix still finds it.
+ *  - A lone non-CJK word stays bare to keep porter stemming. */
+const toCjkQueryPart = (wordGroup: readonly string[]): string => {
+  const lastWord = wordGroup.at(-1) ?? ""
+  const phrase = `"${wordGroup.join(" ")}"`
+
+  if (containsCjk(lastWord)) return `${phrase}*`
+  if (wordGroup.length === 1) return lastWord
+  return phrase
+}
+
+/** Splits a bare token that contains CJK text into query parts, one per group
+ *  of adjacent content words.
+ *  - Hiragana-only words (particles and inflection endings such as は, を,
+ *    ので) end a group and are dropped. They carry little meaning, and their
+ *    segmentation shifts with the words around them, so requiring them would
+ *    reject notes that hold every content word.
+ *  - A token of hiragana words alone keeps them, as its only content.
+ *  - Punctuation such as 、 ends a group. */
+const cjkTokenParts = (token: string): string[] => {
+  const words = separateCjkWords({ text: token, separator: " " })
+    .split(" ")
+    .filter((word) => word.length > 0)
+  const isContentWord = (word: string): boolean =>
+    !isHiraganaWord(word) && !PUNCTUATION_WORD_REGEX.test(word)
+  const dropsHiragana = words.some(isContentWord)
+
+  // Each inner array collects adjacent words that stay one phrase
+  const wordGroups: string[][] = [[]]
+  for (const word of words) {
+    const endsGroup = PUNCTUATION_WORD_REGEX.test(word) || (dropsHiragana && isHiraganaWord(word))
+
+    if (endsGroup) {
+      wordGroups.push([])
+      continue
+    }
+    wordGroups.at(-1)?.push(word)
+  }
+  return wordGroups.filter((wordGroup) => wordGroup.length > 0).map(toCjkQueryPart)
+}
+
 /** Shared tokenizer behind both sanitizers. Quoted phrases are preserved
  *  for exact-phrase matching. Punctuated compound terms (vault-cortex,
  *  mcpservers.org, deploy/local) are converted to quoted phrases for
  *  adjacent-token matching — the unicode61 tokenizer splits the indexed text
  *  at the same punctuation, so the phrase matches the original term exactly.
- *  Remaining unquoted terms are left bare to preserve porter stemming. FTS5
+ *  Remaining unquoted terms are left bare to preserve porter stemming, except
+ *  terms with CJK text, which become phrases of their words (see
+ *  cjkTokenParts). Phrases have their CJK words spaced apart. FTS5
  *  metacharacters, stray punctuation, control characters, and reserved words
  *  are stripped, so literal text can never produce an FTS5 syntax error.
- *  Returns the phrases, double quotes included, before the bare tokens; the
- *  order does not change what FTS5 matches. */
+ *  Returns the quoted phrases and compounds, double quotes included, before
+ *  the remaining terms; the order does not change what FTS5 matches. */
 const sanitizedFtsParts = (raw: string): string[] => {
   const phrases: string[] = []
 
@@ -87,7 +149,7 @@ const sanitizedFtsParts = (raw: string): string[] => {
   const remaining = controlFreeQuery.replace(QUOTED_PHRASE_REGEX, (_, phrase: string) => {
     const cleaned = phrase.replace(FTS5_METACHARACTER_REGEX, " ").trim()
 
-    if (cleaned.length > 0) phrases.push(`"${cleaned}"`)
+    if (cleaned.length > 0) phrases.push(`"${toPhraseText(cleaned)}"`)
     return " "
   })
 
@@ -95,17 +157,20 @@ const sanitizedFtsParts = (raw: string): string[] => {
   // mcpservers.org → "mcpservers org") so FTS5 doesn't interpret the
   // punctuation as an operator or reject it as a syntax error.
   const afterCompounds = remaining.replace(COMPOUND_TERM_REGEX, (match) => {
-    phrases.push(`"${match.replace(COMPOUND_JOINER_RUN_REGEX, " ")}"`)
+    phrases.push(`"${toPhraseText(match.replace(COMPOUND_JOINER_RUN_REGEX, " "))}"`)
     return " "
   })
 
   // Strip all remaining ASCII punctuation (metacharacters, word-edge dots,
-  // stray/leading hyphens), split into tokens, and drop the uppercase
-  // reserved words (AND, OR, NOT).
+  // stray/leading hyphens), split into tokens, split CJK tokens into their
+  // words, and drop the uppercase reserved words (AND, OR, NOT). The reserved
+  // words are dropped last, because a CJK token can hold one (ANDの → AND).
   const tokens = afterCompounds
     .replace(ASCII_PUNCTUATION_REGEX, " ")
     .split(/\s+/)
-    .filter((token) => token.length > 0 && !FTS5_RESERVED.has(token))
+    .filter((token) => token.length > 0)
+    .flatMap((token) => (containsCjk(token) ? cjkTokenParts(token) : [token]))
+    .filter((token) => !FTS5_RESERVED.has(token))
 
   return [...phrases, ...tokens]
 }
