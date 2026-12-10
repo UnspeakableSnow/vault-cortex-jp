@@ -366,13 +366,24 @@ describe("deploy workflows", () => {
 
   // Each workflow writes the instance .env itself, so a setting added to only
   // one of them reaches only test deploys or only releases.
-  it("write the same instance .env, apart from test_deploy.yml's image tag", () => {
+  // The one difference is the image tag: deploy.yml takes it from the
+  // VAULT_CORTEX_TAG repo Variable (latest runs without Obsidian Sync), and
+  // test_deploy.yml pins the :test image it builds.
+  it("write the same instance .env, apart from the image tag", () => {
     const stepName = "Write Lightsail .env from secrets"
     const releaseStep = findDeployStep({ workflowFile: "deploy.yml", stepName })
     const testStep = findDeployStep({ workflowFile: "test_deploy.yml", stepName })
+    const { VAULT_CORTEX_TAG: releaseImageTag, ...releaseEnvWithoutImageTag } =
+      releaseStep.env ?? {}
 
-    expect(testStep.env).toEqual(releaseStep.env)
-    expect(testStep.run?.replace("VAULT_CORTEX_TAG=test\n", "")).toBe(releaseStep.run)
+    expect(releaseImageTag).toBe("${{ vars.VAULT_CORTEX_TAG }}")
+    expect(testStep.env).toEqual(releaseEnvWithoutImageTag)
+    expect(
+      testStep.run?.replace(
+        "VAULT_CORTEX_TAG=test\n",
+        "VAULT_CORTEX_TAG=${VAULT_CORTEX_TAG:-remote}\n",
+      ),
+    ).toBe(releaseStep.run)
   })
 
   // The parity test above passes when both workflows drop the same line, so

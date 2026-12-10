@@ -45,6 +45,13 @@ export default $config({
     // Set to "none" to block public SSH (Tailscale-only).
     const sshCidrs = env("SSH_CIDRS").asString()
 
+    // Lightsail plan. Plan IDs carry a per-region suffix (medium_3_0 in
+    // us-east-1 is medium_3_2 in ap-southeast-2), so a region other than the
+    // default needs its own ID; `aws lightsail get-bundles` lists them.
+    // Changing it on an existing instance replaces the VM (see the bundle
+    // notes under Lightsail below).
+    const lightsailBundleId = env("LIGHTSAIL_BUNDLE_ID").default("medium_3_0").asString()
+
     // MCP port firewall CIDRs. Same format as SSH_CIDRS.
     // Set to "none" to block direct access to port 8000 (use with ORIGIN_URL).
     const mcpPortCidrs = env("MCP_PORT_CIDRS").asString()
@@ -206,6 +213,7 @@ export default $config({
     })
 
     // ── Lightsail ─────────────────────────────────────────────────
+    // Default plan (LIGHTSAIL_BUNDLE_ID above):
     // medium_3_0 = 2 vCPU, 4 GB RAM, 80 GB SSD, 4 TB transfer, $24/mo —
     // the second vCPU covers concurrent ONNX inference, and the RAM gives
     // page-cache headroom. small_3_0 (1 vCPU, 2 GB, $12/mo) handles
@@ -242,7 +250,7 @@ export default $config({
         name: `vault-cortex-${$app.stage}`,
         availabilityZone: `${awsRegion}a`,
         blueprintId: "ubuntu_24_04",
-        bundleId: "medium_3_0",
+        bundleId: lightsailBundleId,
         keyPairName: keyPair.name,
         addOn: {
           type: "AutoSnapshot",

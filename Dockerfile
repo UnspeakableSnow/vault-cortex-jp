@@ -196,6 +196,10 @@ ENV VAULT_PATH=/vault INDEX_DB_PATH=/data/index.db
 # dependencies' CVE surface and shrinks the attack surface.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
     /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# A named volume mounted on /vault starts with this directory's owner. Without
+# it Docker creates the mount point as root, and the server, running as node,
+# cannot write notes into a vault that only the MCP tools fill.
+RUN mkdir -p /vault && chown node:node /vault
 USER node
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "--enable-source-maps", "dist/src/vault-mcp/server.js"]

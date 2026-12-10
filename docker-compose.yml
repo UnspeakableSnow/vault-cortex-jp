@@ -6,6 +6,10 @@
 # Compose remains here as an operational wrapper (declarative restart
 # policy, --wait healthcheck gating, log rotation), not a user requirement.
 #
+# Without Obsidian Sync, VAULT_CORTEX_TAG=latest runs the MCP server alone
+# (the :latest image). The vault then lives only in the vault_data volume and
+# changes only through the MCP tools; the Obsidian settings below go unused.
+#
 # API Gateway handles TLS + auth upstream. vault-cortex ALSO validates
 # the bearer token in-process (Express middleware) as defense in
 # depth — see src/vault-mcp/server.ts. Port 8000 is published on every
@@ -23,7 +27,9 @@ services:
     environment:
       # --- Obsidian Sync (s6 init chain + svc-obsidian-sync) ---
       OBSIDIAN_AUTH_TOKEN: ${OBSIDIAN_AUTH_TOKEN:-}
-      VAULT_NAME: "${VAULT_NAME:?Set VAULT_NAME to your Obsidian vault name (case-sensitive)}"
+      # Not required here: the :remote image refuses to boot without it
+      # (init-setup-vault), and the :latest image has no use for it.
+      VAULT_NAME: ${VAULT_NAME:-}
       VAULT_PASSWORD: ${VAULT_PASSWORD:-}
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
