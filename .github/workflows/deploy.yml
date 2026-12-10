@@ -7,6 +7,13 @@ on:
         description: Version being deployed (used as Docker image tag)
         required: true
         type: string
+      ref:
+        description: >-
+          Commit to build. Empty builds the release tag v<version>, which a
+          release creates; a deploy without a release passes its commit here.
+        required: false
+        default: ""
+        type: string
       skip_build:
         description: >-
           Skip the image build/push and redeploy the already-published image.
@@ -61,7 +68,7 @@ jobs:
       # the latter stamps the image one version behind the release it ships as.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: v${{ inputs.version }}
+          ref: ${{ inputs.ref || format('v{0}', inputs.version) }}
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -81,9 +88,24 @@ jobs:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      # The GitHub secret is the one copy anyone sets, so the authorizer's
+      # SST secret never drifts from the token the instance .env receives
+      # below. The value goes through stdin, never onto a command line.
+      - name: Sync McpAuthToken SST secret from MCP_AUTH_TOKEN
+        if: ${{ !inputs.skip_instance }}
+        env:
+          MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
+        run: |
+          if [ -z "$MCP_AUTH_TOKEN" ]; then
+            echo "::error::MCP_AUTH_TOKEN secret is not set"
+            exit 1
+          fi
+          printf '%s' "$MCP_AUTH_TOKEN" | npx sst secret set McpAuthToken --stage "$SST_STAGE"
+
       - name: SST deploy
         if: ${{ !inputs.skip_instance }}
         env:
+          LIGHTSAIL_BUNDLE_ID: ${{ vars.LIGHTSAIL_BUNDLE_ID }}
           SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
           SSH_CIDRS: ${{ secrets.SSH_CIDRS }}
           ORIGIN_URL: ${{ secrets.ORIGIN_URL }}
@@ -350,6 +372,7 @@ jobs:
           MAX_FILE_BYTES: ${{ vars.MAX_FILE_BYTES }}
           MAX_IMAGE_OUTPUT_BYTES: ${{ vars.MAX_IMAGE_OUTPUT_BYTES }}
           MAX_PDF_RENDER_PAGES: ${{ vars.MAX_PDF_RENDER_PAGES }}
+          VAULT_CORTEX_TAG: ${{ vars.VAULT_CORTEX_TAG }}
         run: |
           umask 077
           cat > "$RUNNER_TEMP/lightsail.env" <<EOF
@@ -374,6 +397,7 @@ jobs:
           LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-90}
           WINDOWS_MODE=${WINDOWS_MODE:-false}
           TZ=${TZ:-UTC}
+          VAULT_CORTEX_TAG=${VAULT_CORTEX_TAG:-remote}
           EOF
           if [ -n "$LOG_MAX_DAILY_MB" ]; then echo "LOG_MAX_DAILY_MB=$LOG_MAX_DAILY_MB" >> "$RUNNER_TEMP/lightsail.env"; fi
           # Only write user-specific overrides when the repo Variable is set —

@@ -1,0 +1,65 @@
+name: Fork Deploy
+
+# Builds main as it is and deploys it, for a fork that runs its own instance
+# without the upstream release process. Manual Release also bumps the
+# version, writes the changelog and publishes to the MCP Registry and Docker
+# Hub, which a fork's personal instance does not need.
+#
+# The images are tagged with the commit (v<version> and <version>, with
+# version fork-<short sha>) and also get the moving :latest and :remote tags,
+# which the instance pulls through VAULT_CORTEX_TAG.
+#
+# Force Deploy resolves the newest release tag, which a fork that never
+# releases inherits from upstream, so it would deploy upstream's
+# sst.config.ts. Run this workflow with skip_build instead.
+on:
+  workflow_dispatch:
+    inputs:
+      skip_build:
+        description: >-
+          Skip the image build and redeploy the images already pushed, after
+          changing a secret or repo variable.
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+# Top-level token is read-only; jobs declare their writes.
+permissions:
+  contents: read
+
+jobs:
+  resolve-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Require main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Fork Deploy runs on main only; this run was dispatched on $GITHUB_REF."
+            exit 1
+          fi
+
+      - name: Resolve version from the commit
+        id: version
+        run: echo "version=fork-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: resolve-version
+    # deploy.yml declares exactly this set, and a reusable workflow's token
+    # is capped at what the calling job grants: id-token (AWS OIDC role
+    # assumption), contents, and packages (GHCR push).
+    permissions:
+      id-token: write
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ needs.resolve-version.outputs.version }}
+      ref: ${{ github.sha }}
+      skip_build: ${{ inputs.skip_build }}
+    secrets: inherit
